@@ -49,3 +49,5 @@ dependency-reduced-pom.xml
 # Directorio literal que Log4j crearía si la configuración se cargara sin las
 # propiedades del sistema definidas (ver EEGFX-29)
 ${sys:studyBaseDir}/
+/prisma_test_*.txt
+__pycache__/
