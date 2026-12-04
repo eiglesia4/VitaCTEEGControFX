@@ -20,6 +20,7 @@ La sección de configuración suele ir colocada al inicio del protocolo e indica
 | USE_MATRIX | Indica que se usará la Matriz de VitaCT para estimular táctilmente al sujeto. Provocará la aparición de un diálogo para seleccionar el puerto al que está conectado la matriz antes de iniciar el protocolo. |
 | KGS_VIBRATE | Indica que se usará la Matriz de KGS para estimular táctilmente al sujeto. Su uso es meramente documental. |
 | USE_GLOVE | Indica que se usará el guante de Álvaro para estimular táctilmente al sujeto. Provocará la aparición de un diálogo para seleccionar el puerto al que está conectado el guante antes de iniciar el protocolo. |
+| USE_PRISMA | Indica que se usará el estimulador Prisma ELA (vibración y olor). Provocará la aparición de un diálogo para seleccionar el puerto al que está conectado el Prisma antes de iniciar el protocolo. Sin esta propiedad, los `VIBRAR g_...` no se envían (solo se anotan en el log). Ver [Estimulador Prisma ELA](#estimulador-prisma-ela). |
 | USE_TARGET | Reservado para uso futuro |
 | USE_SPACEKEY | Indica que no se iniciará el protocolo hasta que no se toque la tecla espaciadora |
 | FULLSCREEN | Hace que la ventana en la que se muestra la evolución del protocolo se muestre a pantalla completa. |
@@ -46,7 +47,7 @@ Los eventos se ejecutan en el orden en el que se escriben en el fichero de proto
 | MOSTRAR | Muestra una imagen | 1.- Imagen a mostrar (obligatorio) |
 | SONAR | Reproduce un sonido con una imagen de fondo. Si no se especifica imagen se reproduce el fichero soundDefaultImage.png. La reproducción es no bloqueante: el protocolo continúa inmediatamente. Si hay un audio sonando, se detiene antes de reproducir el nuevo. Para esperar a que termine, usar ESPERAR_AUDIO; para detenerlo, usar PARAR_AUDIO. | 1.- Sonido reproducir (obligatorio), 2.- Imagen mostrar (opcional) |
 | MARCAR | Envía una marca al EEG. Se reservan las marcas: 6 => Tecla espacio para estímulo correcto, 7 => Tecla espacio para estímulo incorrecto, 8 => Botón Izqdo / Tecla 1 / Tecla Z, 9 => Botón Dcho / Tecla 2 / Tecla M | 1.- Número de marca (obligatorio 1 a 9) |
-| VIBRAR | Envía un estímulo táctil al estimulador de VitaCT durante 3 segundos. | 1.- Imagen a mostrar (obligatorio) |
+| VIBRAR | Envía un estímulo táctil. Si el parámetro empieza por `g_`, es un comando del estimulador Prisma ELA (ver [Estimulador Prisma ELA](#estimulador-prisma-ela)); si no, el parámetro se envía tal cual al guante de VitaCT. No bloquea: el protocolo continúa inmediatamente. | 1.- `g_<comando>` del Prisma, o parámetros del guante (obligatorio) |
 | TACTIL | Envía un estímulo táctil al guante de Álvaro. El estímulo es una "imagen" que se envía como bytes. | 1.- Imagen a enviar (obligatorio) |
 | TARGET | RESERVADO. Para marcar en un protocolo que el multimedia a mostrar es el correcto | No tiene |
 | FAIL | RESERVADO. Para marcar en un protocolo que el multimedia a mostrar es el incorrecto | No tiene |
@@ -71,6 +72,49 @@ Cuidado con `MULTI`: su segundo argumento son milisegundos de espera, **no** una
 MULTI "imagen.bmp" 300      ; 300 ms entre el estímulo y la imagen
 SONAR "sonido.wav" "fondo.bmp"
 ```
+
+## Estimulador Prisma ELA
+
+El Prisma ELA (de Guillermo) estimula por vibración distintas zonas del cuerpo y puede liberar un olor. Se controla con `VIBRAR` y el prefijo `g_` seguido del comando:
+
+```
+USE_PRISMA true
+...
+VIBRAR g_brazomano
+```
+
+### Comandos
+
+| Comando | Qué activa | Puerto del Prisma |
+|---------|-----------|-------------------|
+| `g_brazopiernamano` | Brazo, pierna, mano y cuello | 2, 3, 4 y 5 |
+| `g_brazomano` | Brazo y mano | 2 y 4 |
+| `g_pierna` | Pierna | 3 |
+| `g_mano` | Mano | 4 |
+| `g_cuello` | Cuello | 5 |
+| `g_diafragmacuello` | Diafragma y cuello | 4 y 5 (ver aviso) |
+| `g_olordiafragma` | Diafragma y olor | 1 (olor) (ver aviso) |
+| `g_t_j2` | Prueba: solo brazo | 2 |
+| `g_t_j3` | Prueba: solo pierna | 3 |
+| `g_t_j5` | Prueba: solo mano | 4 |
+| `g_t_j7` | Prueba: solo cuello | 5 |
+| `g_t_j8` | Prueba: solo olor | 1 |
+| `g_t_j9` | Prueba: solo diafragma | ninguno (ver aviso) |
+
+Los puertos son los conectores físicos del Prisma tal como se comprobaron el 04/12/2026: el 1 es el olor y del 2 al 5 son de motores (el 3, el de la pierna, lleva 10 motores; el resto, 2).
+
+Los comandos `g_t_j*` son para comprobar el aparato conector a conector; los protocolos de experimento usan los combinados.
+
+**Aviso (diafragma):** con el firmware actual, el diafragma no funciona como se espera: `g_t_j9` no activa nada y, en los combinados, la parte del diafragma activa el puerto 4 (el de la mano). Está pendiente de corregir en el Prisma.
+
+### Reglas
+
+- **Validación al cargar.** Un comando que no esté en la tabla da un error al cargar el protocolo, con la línea y la lista de comandos válidos, para que una errata no se descubra con el sujeto ya conectado. Las mayúsculas dan igual: `VIBRAR G_MANO` equivale a `VIBRAR g_mano`.
+- **No bloquea.** `VIBRAR` envía el comando y el protocolo sigue al instante. Cada estímulo dura alrededor de 1 segundo en el Prisma; las esperas entre estímulos se marcan con `ESPERAR`.
+- **El olor necesita recuperarse.** Entre dos estímulos con olor (`g_olordiafragma`, `g_t_j8`) deben pasar **al menos 10 segundos**. Con 4 segundos, el olor falla a menudo.
+- **Arranque.** Al abrir el puerto, la aplicación espera hasta 2 segundos antes de empezar el protocolo, por si la placa del Prisma se reinicia al conectarse.
+- **Registro.** Cada comando enviado aparece en el log del protocolo como `ENVIADO COMANDO <comando> AL PRISMA`.
+- **Marcas al EEG.** `VIBRAR` no envía marca al EEG; si se necesita, añadir un `MARCAR` justo después.
 
 ## Formatos de audio soportados
 
@@ -387,6 +431,52 @@ MARCAR 4
 ESPERAR_VIDEO
 
 MOSTRAR Negro.bmp
+
+TERMINAR
+```
+
+### Ejemplo 6
+
+Protocolo con el estimulador Prisma ELA: muestra la zona estimulada, envía la vibración y una marca al EEG, y deja una pausa en blanco. El olor va al final, con más de 10 segundos de separación respecto a cualquier otro olor.
+
+```
+;Protocolo de vibración con el Prisma ELA
+
+FULLSCREEN true
+USE_EEG true
+USE_PRISMA true
+
+INICIAR inicio-experimento.png
+ESPERAR 3000
+
+MOSTRAR PRUEBA_PRISMA_brazomano.png
+VIBRAR g_brazomano
+MARCAR 1
+ESPERAR 2000
+MOSTRAR PRUEBA_PRISMA_blanco.png
+ESPERAR 2000
+
+MOSTRAR PRUEBA_PRISMA_pierna.png
+VIBRAR g_pierna
+MARCAR 2
+ESPERAR 2000
+MOSTRAR PRUEBA_PRISMA_blanco.png
+ESPERAR 2000
+
+MOSTRAR PRUEBA_PRISMA_cuello.png
+VIBRAR g_cuello
+MARCAR 3
+ESPERAR 2000
+MOSTRAR PRUEBA_PRISMA_blanco.png
+ESPERAR 2000
+
+; Olor: al menos 10 s entre dos estímulos con olor
+MOSTRAR PRUEBA_PRISMA_olordiafragma.png
+VIBRAR g_olordiafragma
+MARCAR 4
+ESPERAR 2000
+MOSTRAR PRUEBA_PRISMA_blanco.png
+ESPERAR 10000
 
 TERMINAR
 ```
