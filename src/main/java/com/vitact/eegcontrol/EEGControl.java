@@ -172,6 +172,7 @@ public class EEGControl extends Application
 						.equalsIgnoreCase("true");
 				multistimulatorCommand = properties.getProperty("multistimulatorCommand", "s");
 				version = properties.getProperty("version", DEFAULT_VERSION);
+				GlobalButtons.configureIgnored(properties.getProperty("ignoredButtons", ""));
 				try {
 					multistimulatorWaitStimImageInMillis = Integer.parseInt(
 							properties.getProperty("multistimulatorWaitStimImageInMillis", "100"));
@@ -543,6 +544,11 @@ public class EEGControl extends Application
 		grandParentRoot.getChildren().add(labelBorderPane);
 		Scene scene = new Scene(grandParentRoot, 1024, 768);
 		scene.setOnKeyPressed(e -> {
+			String button = GlobalButtons.buttonName(e.getCode());
+			// Botón averiado anulado en properties.ini (EEGFX-45): ni marca ni log, que un
+			// botón en corto se pulsa solo cada segundo
+			if (GlobalButtons.isIgnored(button))
+				return;
 			logger.info("Evento : " + e.getCode());
 			if (waitingForSpace && e.getCode() == KeyCode.SPACE) {
 				waitingForSpace = false;
@@ -560,12 +566,9 @@ public class EEGControl extends Application
 			} else if (GlobalButtons.isActive()) {
 				// Los botones de respuesta ya los marca el hook del sistema (EEGFX-44):
 				// marcarlos aquí también los duplicaría cuando la ventana tiene el foco.
-			} else if (e.getCode() == KeyCode.DIGIT1 || e.getCode() == KeyCode.Z)
-				// RED BUTTON
-				executer.sendMark(GlobalButtons.RED_MARK);
-			else if (e.getCode() == KeyCode.DIGIT2 || e.getCode() == KeyCode.M)
-				// GREEN BUTTON
-				executer.sendMark(GlobalButtons.GREEN_MARK);
+			} else if (button != null && executer != null)
+				// Botón rojo (1/Z) -> marca 8, verde (2/M) -> marca 9
+				executer.sendMark(GlobalButtons.markFor(button));
 		});
 
 		stageProtocol.setScene(scene);
