@@ -326,6 +326,8 @@ TERMINAR
 
 Este ejemplo muestra imágenes con dos opciones de solución (correcta e incorrecta) intercaladas con estímulos de descanso. El usuario debe decidir cuál cree que es la correcta mediante el uso de dos botones. Los botones en mano derecha e izquierda. El protocolo no lo muestra, pero cada vez que el usuario pulsa el botón izquierdo se envía una marca 8 al amplificador y cuando pulsa el derecho la marca 9. Los botones se registran aunque la ventana del protocolo no tenga el foco: la aplicación los captura a nivel de sistema mientras el protocolo está en marcha (EEGFX-44). La tecla espacio, en cambio, sí necesita el foco.
 
+Si un botón está averiado (por ejemplo, en corto y pulsándose solo), se puede anular sin tocar los protocolos con la clave `ignoredButtons` de `default/properties.ini`, que lista las teclas separadas por comas (`1`, `2`, `Z`, `M`). Por ejemplo, `ignoredButtons = 1` anula el botón izquierdo: su tecla deja de mandar la marca 8. Al arrancar, el log indica qué botones se ignoran. Para recuperarlo, se borra la línea o se deja vacía y se reinicia la aplicación (EEGFX-45).
+
 ```
 ; ALCA EJEMPLO
 
