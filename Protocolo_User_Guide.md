@@ -324,7 +324,7 @@ TERMINAR
 
 ### Ejemplo 4
 
-Este ejemplo muestra imágenes con dos opciones de solución (correcta e incorrecta) intercaladas con estímulos de descanso. El usuario debe decidir cuál cree que es la correcta mediante el uso de dos botones. Los botones en mano derecha e izquierda. El protocolo no lo muestra, pero cada vez que el usuario pulsa el botón izquierdo se envía una marca 8 al amplificador y cuando pulsa el derecho la marca 9.
+Este ejemplo muestra imágenes con dos opciones de solución (correcta e incorrecta) intercaladas con estímulos de descanso. El usuario debe decidir cuál cree que es la correcta mediante el uso de dos botones. Los botones en mano derecha e izquierda. El protocolo no lo muestra, pero cada vez que el usuario pulsa el botón izquierdo se envía una marca 8 al amplificador y cuando pulsa el derecho la marca 9. Los botones se registran aunque la ventana del protocolo no tenga el foco: la aplicación los captura a nivel de sistema mientras el protocolo está en marcha (EEGFX-44). La tecla espacio, en cambio, sí necesita el foco.
 
 ```
 ; ALCA EJEMPLO

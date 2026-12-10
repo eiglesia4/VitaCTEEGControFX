@@ -557,12 +557,15 @@ public class EEGControl extends Application
 						executer.sendMark(7);
 				} else
 					executer.sendMark(8);
+			} else if (GlobalButtons.isActive()) {
+				// Los botones de respuesta ya los marca el hook del sistema (EEGFX-44):
+				// marcarlos aquí también los duplicaría cuando la ventana tiene el foco.
 			} else if (e.getCode() == KeyCode.DIGIT1 || e.getCode() == KeyCode.Z)
 				// RED BUTTON
-				executer.sendMark(8);
+				executer.sendMark(GlobalButtons.RED_MARK);
 			else if (e.getCode() == KeyCode.DIGIT2 || e.getCode() == KeyCode.M)
 				// GREEN BUTTON
-				executer.sendMark(9);
+				executer.sendMark(GlobalButtons.GREEN_MARK);
 		});
 
 		stageProtocol.setScene(scene);
@@ -573,6 +576,7 @@ public class EEGControl extends Application
 		});
 		stageProtocol.setOnHidden(ignored -> {
 			System.out.println("Trying to stop");
+			GlobalButtons.uninstall();
 			if (executer != null) {
 				executer.setStop(true);
 				executer.checkForTimer();
@@ -632,6 +636,7 @@ public class EEGControl extends Application
 				// El cronómetro va en la ventana principal, que siempre está abierta.
 				if (mainController != null)
 					mainController.startClock(executer);
+				GlobalButtons.install(executer);
 				executer.start();
 			} else {
 				if (stageProtocol != null) {
@@ -1102,6 +1107,7 @@ public class EEGControl extends Application
 
 	@Override
 	public void notifyOfThreadComplete(Thread thread) {
+		GlobalButtons.uninstall(thread);
 		final int generation = protocolGeneration;
 		Platform.runLater(() -> {
 			// Si mientras tanto se ha cargado otro protocolo, este cierre ya no le
@@ -1177,6 +1183,7 @@ public class EEGControl extends Application
 
 	@Override
 	public void stop() {
+		GlobalButtons.uninstall();
 		releaseVideoPlayers();
 		if (mediaPlayerFactory != null) {
 			mediaPlayerFactory.release();
