@@ -96,6 +96,12 @@ public class EEGControl extends Application
 	static boolean useTarget = false;
 	static boolean useMultiStimulator = false;
 	static boolean usePrisma = false;
+	/**
+	 * SHOW_MARKS: muestra en una esquina de la ventana la última marca enviada (EEGFX-48).
+	 * Solo para pruebas de sincronización: el número es en sí un estímulo visual. Se pone a
+	 * false al cargar cada protocolo, para que nunca pase de uno a otro.
+	 */
+	static boolean showMarks = false;
 	boolean correctStimulus = false;
 	static int matrixDimension = 28;
 	/**
@@ -128,6 +134,8 @@ public class EEGControl extends Application
 	 */
 	private int protocolGeneration = 0;
 	Label label = new Label("PULSA EL RATON PARA CONTINUAR");
+	/** Etiqueta de SHOW_MARKS, encima del contenido del protocolo (EEGFX-48). */
+	Label marksLabel;
 	int multiStimulationMillisPlaying = 0;
 
 	public static boolean USE_MEDIABEAN = true;
@@ -565,6 +573,21 @@ public class EEGControl extends Application
 
 		grandParentRoot.getChildren().add(rootProtocol);
 		grandParentRoot.getChildren().add(labelBorderPane);
+
+		// SHOW_MARKS (EEGFX-48): capa encima de imágenes y vídeo, que no recibe el ratón
+		marksLabel = new Label();
+		marksLabel.setTextFill(Color.YELLOW);
+		marksLabel.setFont(Font.font("Monospaced", 28));
+		marksLabel.setStyle("-fx-background-color: rgba(0,0,0,0.6); -fx-padding: 4 10 4 10;");
+		marksLabel.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+		marksLabel.setMouseTransparent(true);
+		marksLabel.setVisible(false);
+		// Abajo a la derecha: la esquina superior derecha la usa el productor de los vídeos
+		// para su X blanca de "aquí va una marca"
+		StackPane.setAlignment(marksLabel, Pos.BOTTOM_RIGHT);
+		grandParentRoot.getChildren().add(marksLabel);
+		if (showMarks)
+			logger.warn("SHOW_MARKS activo: las marcas se muestran en pantalla (solo para pruebas)");
 		Scene scene = new Scene(grandParentRoot, 1024, 768);
 		scene.setOnKeyPressed(e -> {
 			String button = GlobalButtons.buttonName(e.getCode());
@@ -778,6 +801,8 @@ public class EEGControl extends Application
 		ProtocolBean myBean = new ProtocolBean();
 		myBean.setDateExecution(ProtocolBean.getDateString(new Date()));
 		myBean.setDescription(sc.nextLine());
+		// Desactivado salvo que este protocolo lo pida: no debe heredarse de otro (EEGFX-48)
+		showMarks = false;
 		myBean.setFileName(p.getName());
 		myBean.setStudyBean(getStudyBean());
 
@@ -808,6 +833,14 @@ public class EEGControl extends Application
 					logger.debug(
 							"Error en l�nea " + i + " del protocolo: " + arr[i].trim() + ", Error: "
 									+ e.getMessage());
+					check = false;
+				}
+			} else if (anal.indexOf("SHOW_MARKS") == 0) {
+				try {
+					EEGControl.showMarks = ProtocolUtils.trueFalseLine(arr[i]);
+				} catch (Exception e) {
+					logger.debug("Error en línea " + i + " del protocolo: " + arr[i].trim()
+							+ ", Error: " + e.getMessage());
 					check = false;
 				}
 			} else if (anal.indexOf("USE_SPACEKEY") == 0) {
@@ -1296,6 +1329,17 @@ public class EEGControl extends Application
 		org.apache.logging.log4j.core.LoggerContext ctx = (org.apache.logging.log4j.core.LoggerContext) LogManager.getContext(
 				false);
 		ctx.reconfigure();
+	}
+
+	/**
+	 * Muestra la marca recién enviada y su número de orden, el mismo de eventos-*.log
+	 * (EEGFX-48). Se llama en el hilo de JavaFX, después de enviar la marca.
+	 */
+	void showMark(int mark, int order) {
+		if (marksLabel == null)
+			return;
+		marksLabel.setText("MARCA " + mark + " · #" + order);
+		marksLabel.setVisible(true);
 	}
 
 	public void showClickLabel(boolean isClick) {
