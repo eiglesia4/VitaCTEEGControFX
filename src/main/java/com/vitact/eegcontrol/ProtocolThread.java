@@ -765,17 +765,22 @@ class ProtocolThread extends NotifyingThread {
 
 	public void sendMark(int m) {
 		// loggerEvent.info("order;event;event literal;milliseconds");
+		final int order = eventCounter++;
+		final int logged = m;
 		if (EEGControl.useEEGProtocol) {
-			loggerEvent.info((eventCounter++) + ";" + m + ";Marca Externa " + m + ";"
+			loggerEvent.info(order + ";" + m + ";Marca Externa " + m + ";"
 					+ System.currentTimeMillis());
 			if (m > 9)
 				m = 9;
 			if (comEEG != null)
 				comEEG.writeBytes(zeros, m);
 		} else {
-			loggerEvent.info((eventCounter++) + ";" + m + ";Marca Externa " + m + ";"
+			loggerEvent.info(order + ";" + m + ";Marca Externa " + m + ";"
 					+ System.currentTimeMillis() + "; NOT SENT TO EEG DUE TO CONFIG");
 		}
+		// Después de enviarla: pintar en pantalla no retrasa la marca (EEGFX-48)
+		if (EEGControl.showMarks)
+			Platform.runLater(() -> padre.showMark(logged, order));
 	}
 
 	/** Envía un estímulo táctil concreto de la lista de estímulos. Sin uso actualmente

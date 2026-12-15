@@ -24,6 +24,7 @@ La sección de configuración suele ir colocada al inicio del protocolo e indica
 | USE_TARGET | Reservado para uso futuro |
 | USE_SPACEKEY | Indica que no se iniciará el protocolo hasta que no se toque la tecla espaciadora |
 | FULLSCREEN | Hace que la ventana en la que se muestra la evolución del protocolo se muestre a pantalla completa. |
+| SHOW_MARKS | **Solo para pruebas.** Muestra en la esquina inferior derecha (la superior derecha la usan los vídeos para su X de marca) la última marca enviada al EEG y su número de orden, el mismo de `eventos-XXXX-XX.log` (por ejemplo `MARCA 2 · #57`), encima de imágenes y vídeo. Incluye las marcas de los botones y de la tecla espacio. Sirve para comprobar la sincronización grabando la pantalla. No usar en sesiones reales: el número es en sí un estímulo visual. Por defecto `false`, y no se hereda de un protocolo anterior. |
 | CENTER_MOUSE | Centra el ratón en la pantalla. WARNING: Al usarse junto a FULLSCREEN, en Windows no se consigue el efecto esperado de centrar exactamente el ratón. Se arreglará en futuras versiones. |
 
 ## Eventos
