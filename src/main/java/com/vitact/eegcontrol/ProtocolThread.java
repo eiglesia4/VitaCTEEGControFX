@@ -131,6 +131,17 @@ class ProtocolThread extends NotifyingThread {
 	 */
 	@Override
 	public void doRun() {
+		// Los puertos se cierran pase lo que pase: fin normal, TERMINAR, protocolo sin
+		// TERMINAR, parada desde la ventana o error. Un puerto que se queda abierto no lo
+		// puede abrir la siguiente ejecución, que usa un objeto de puerto nuevo (EEGFX-47).
+		try {
+			runProtocol();
+		} finally {
+			closePorts();
+		}
+	}
+
+	private void runProtocol() {
 		int i = 0;
 
 		if (EEGControl.useMatrixProtocol) {
@@ -772,8 +783,9 @@ class ProtocolThread extends NotifyingThread {
 					+ System.currentTimeMillis());
 			if (m > 9)
 				m = 9;
-			if (comEEG != null)
-				comEEG.writeBytes(zeros, m);
+			SerialPort eeg = comEEG;
+			if (eeg != null)
+				eeg.writeBytes(zeros, m);
 		} else {
 			loggerEvent.info(order + ";" + m + ";Marca Externa " + m + ";"
 					+ System.currentTimeMillis() + "; NOT SENT TO EEG DUE TO CONFIG");

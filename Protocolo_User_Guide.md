@@ -4,7 +4,7 @@ NOTA: Los protocolos son una extensión de los protocolos de ATI Cognistin
 
 Un fichero de protocolo es un fichero de texto, salvado con extensión lst por compatibilidad con ATI (aunque puede tener extensión txt). Este fichero tiene dos secciones:
 
-1. Sección de configuración en la que se establecen las opciones del protocolo. Por convenio se coloca al principio del fichero
+1. Sección de configuración en la que se establecen las opciones del protocolo. Por convenio se coloca al principio del fichero. Las opciones que un protocolo no declare toman su valor por defecto (`false`, y `FULLSCREEN` el de `default/properties.ini`): no se heredan del protocolo ejecutado antes (EEGFX-47). Cada protocolo debe declarar los dispositivos que usa, por ejemplo `USE_EEG true` si envía marcas
 
 2. Sección de eventos del protocolo. Se inicia con la palabra clave de inicio de protocolo INICIAR y finaliza con el fichero o con la palabra clave de finalización de protocolo TERMINAR
 

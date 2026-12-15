@@ -1,0 +1,40 @@
+Prueba E - recursos entre ejecuciones (puerto serie sin TERMINAR)
+;==============================================================================
+; PROTOCOLO DE PRUEBA E  (EEGFX-47)
+;
+; Comprueba que al acabar un protocolo quedan libres los puertos y la memoria
+; para la siguiente ejecución, sin reiniciar la aplicación.
+;
+; Usa el puerto del EEG y NO tiene TERMINAR a propósito: antes, los puertos
+; solo se cerraban con TERMINAR y la siguiente ejecución no podía abrirlos
+; (con el EEG, ni siquiera avisaba: corría sin mandar marcas).
+;
+; Cómo probarlo:
+;   1. Ejecutarlo eligiendo un puerto cualquiera para el EEG (sin dispositivo
+;      sirve, por ejemplo el Bluetooth-Incoming-Port del Mac o un COM libre).
+;   2. Al terminar, ejecutarlo otra vez eligiendo el mismo puerto: debe abrir
+;      sin error.
+;   3. Ejecutarlo una tercera vez y cerrar la ventana a mitad; ejecutarlo de
+;      nuevo: debe abrir sin error.
+;   4. En el log: "EEG port ready" en cada ejecución, ningún "IS NOT ready".
+;==============================================================================
+
+FULLSCREEN false
+USE_EEG true
+SHOW_MARKS true
+
+INICIAR inicio-experimento.png
+ESPERAR 1000
+
+MOSTRAR "PRUEBA A cuadro rojo.png"
+MARCAR 1
+ESPERAR 1000
+SONAR "PRUEBA A tono corto.wav"
+MARCAR 2
+ESPERAR 1000
+LANZAR "PRUEBA A vídeo corto.mp4"
+MARCAR 3
+ESPERAR_VIDEO
+MOSTRAR "PRUEBA A cuadrícula.png"
+MARCAR 4
+ESPERAR 1000

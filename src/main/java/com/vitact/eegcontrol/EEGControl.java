@@ -85,6 +85,8 @@ public class EEGControl extends Application
 	String protocolName = null;
 	Stage stageProtocol;
 	boolean showFullScreen = false;
+	/** fullScreen de properties.ini: el valor de FULLSCREEN cuando un protocolo no lo declara. */
+	boolean configuredFullScreen = false;
 	static boolean useEEGProtocol = false;
 	static boolean useGloveProtocol = false;
 	static boolean useMatrixProtocol = false;
@@ -180,6 +182,7 @@ public class EEGControl extends Application
 				properties.load(new FileInputStream(file));
 				showFullScreen = properties.getProperty("fullScreen", "false").equalsIgnoreCase(
 						"true");
+				configuredFullScreen = showFullScreen;
 				showProtocolEvolWindow = properties.getProperty("showEvolution", "false")
 						.equalsIgnoreCase("true");
 				showVideoController = properties.getProperty("showVideoController", "false")
@@ -344,6 +347,9 @@ public class EEGControl extends Application
 			stage.show();
 			stage.setOnHidden(ignored -> {
 				if (controller.isConfigured()) {
+					// Los objetos de puerto de la ejecución anterior se sustituyen: si alguno
+					// siguiera abierto, bloquearía el dispositivo para los nuevos (EEGFX-47)
+					closeAllPorts();
 					comMatrix = controller.getComMatrix();
 					comEEG = controller.getComEEG();
 					comGlove = controller.getComGlove();
@@ -358,6 +364,31 @@ public class EEGControl extends Application
 			Platform.exit();
 		}
 
+	}
+
+	/** Valores por defecto de las opciones de configuración de un protocolo. */
+	private void resetProtocolSettings() {
+		showFullScreen = configuredFullScreen;
+		useEEGProtocol = false;
+		useMatrixProtocol = false;
+		useGloveProtocol = false;
+		useMultiStimulator = false;
+		usePrisma = false;
+		useSpaceAsKey = false;
+		useTarget = false;
+		centerMouse = false;
+		kgsVibrate = false;
+		showMarks = false;
+	}
+
+	/** Cierra los puertos que sigan abiertos de una ejecución anterior o de un intento fallido. */
+	private void closeAllPorts() {
+		for (SerialPort port : new SerialPort[] { comEEG, comMatrix, comGlove, comMulti, comPrisma })
+			if (port != null && port.isOpen()) {
+				logger.info("Cerrando el puerto " + port.getSystemPortName()
+						+ " que seguía abierto");
+				port.closePort();
+			}
 	}
 
 	private void portsLoaded() {
@@ -384,8 +415,18 @@ public class EEGControl extends Application
 		if (comEEG != null) {
 			comEEG.setComPortParameters(EEG_BAUDRATE, 8, SerialPort.ONE_STOP_BIT,
 					SerialPort.NO_PARITY);
-			comEEG.openPort();
-			logger.debug("EEG port ready");
+			// Antes no se comprobaba: si el puerto seguía abierto de otra ejecución, el
+			// protocolo corría sin mandar ni una marca y sin avisar (EEGFX-47)
+			if (comEEG.isOpen() || comEEG.openPort())
+				logger.debug("EEG port ready");
+			else {
+				logger.debug("EEG port IS NOT ready");
+				closeAllPorts();
+				showErrorDialog("No se puede abrir la comunicación con el EEG ("
+						+ comEEG.getSystemPortName() + "): puede que otro programa lo tenga "
+						+ "abierto. Sin él no se enviarían las marcas.");
+				return;
+			}
 		}
 		if (comMatrix != null) {
 			comMatrix.setComPortParameters(MATRIX_BAUDRATE, 8, SerialPort.ONE_STOP_BIT,
@@ -395,6 +436,7 @@ public class EEGControl extends Application
 				logger.debug("Matrix port ready");
 			else {
 				logger.debug("Matrix port IS NOT ready");
+				closeAllPorts();
 				showErrorDialog("No se puede abrir la comunicación con la matriz, reinicie el programa.");
 				return;
 			}
@@ -407,6 +449,7 @@ public class EEGControl extends Application
 				logger.debug("Glove port ready");
 			else {
 				logger.debug("glove port IS NOT ready");
+				closeAllPorts();
 				showErrorDialog("No se puede abrir la comunicación con el guante, reinicie el programa.");
 				return;
 			}
@@ -419,6 +462,7 @@ public class EEGControl extends Application
 				logger.debug("Multistimulator port ready");
 			else {
 				logger.debug("Multistimulator port IS NOT ready");
+				closeAllPorts();
 				showErrorDialog(
 						"No se puede abrir la comunicación con el multiestimulador, reinicie el programa.");
 				return;
@@ -437,6 +481,7 @@ public class EEGControl extends Application
 				logger.debug("Prisma port ready");
 			} else {
 				logger.debug("Prisma port IS NOT ready");
+				closeAllPorts();
 				showErrorDialog(
 						"No se puede abrir la comunicación con el estimulador Prisma, reinicie el programa.");
 				return;
@@ -601,7 +646,7 @@ public class EEGControl extends Application
 				labelBorderPane.setVisible(false);
 				if (executer != null)
 					executer.multimediaFlag = true;
-			} else if (useSpaceAsKey && e.getCode() == KeyCode.SPACE) {
+			} else if (useSpaceAsKey && e.getCode() == KeyCode.SPACE && executer != null) {
 				if (useTarget) {
 					if (correctStimulus)
 						executer.sendMark(6);
@@ -804,8 +849,9 @@ public class EEGControl extends Application
 		ProtocolBean myBean = new ProtocolBean();
 		myBean.setDateExecution(ProtocolBean.getDateString(new Date()));
 		myBean.setDescription(sc.nextLine());
-		// Desactivado salvo que este protocolo lo pida: no debe heredarse de otro (EEGFX-48)
-		showMarks = false;
+		// Las opciones de configuración no se heredan del protocolo anterior: lo que este no
+		// declare vale su valor por defecto (EEGFX-47, SHOW_MARKS en EEGFX-48)
+		resetProtocolSettings();
 		myBean.setFileName(p.getName());
 		myBean.setStudyBean(getStudyBean());
 
@@ -1220,6 +1266,8 @@ public class EEGControl extends Application
 	private void doClean() {
 		if (mainController != null)
 			mainController.stopClock();
+		// El hilo terminado retenía el mapa de medios y la lista de eventos (EEGFX-47)
+		executer = null;
 		rootProtocol = null;
 		stageProtocol = null;
 		protocolController = null;
