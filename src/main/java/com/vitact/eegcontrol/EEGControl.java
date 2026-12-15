@@ -98,6 +98,12 @@ public class EEGControl extends Application
 	static boolean usePrisma = false;
 	boolean correctStimulus = false;
 	static int matrixDimension = 28;
+	/**
+	 * Retardo de salida del audio que Java no ve (driver, tarjeta), sumado tras detectar el
+	 * inicio de un SONAR para que la marca caiga cuando el sonido sale de verdad. Se calibra
+	 * en cada PC con {@code audioOffsetMillis} en properties.ini (EEGFX-49); por defecto 0.
+	 */
+	static int audioOffsetMillis = 0;
 	static boolean waitingForSpace = false;
 	static String multistimulatorCommand = "s";
 	static int multistimulatorWaitStimImageInMillis = 100;
@@ -186,6 +192,21 @@ public class EEGControl extends Application
 				} catch (NumberFormatException e) {
 					logger.error(
 							"Error en fichero de configuración: matrixDimension debe ser numérico");
+				}
+				try {
+					int offset = Integer.parseInt(
+							properties.getProperty("audioOffsetMillis", "0").trim());
+					if (offset < 0)
+						logger.error("Error en fichero de configuración: audioOffsetMillis no "
+								+ "puede ser negativo; se usa 0");
+					else
+						audioOffsetMillis = offset;
+					if (audioOffsetMillis > 0)
+						logger.info("Retardo de salida de audio configurado: "
+								+ audioOffsetMillis + " ms");
+				} catch (NumberFormatException e) {
+					logger.error("Error en fichero de configuración: audioOffsetMillis debe ser "
+							+ "un entero; se usa 0");
 				}
 			} catch (FileNotFoundException e) {
 				logger.error("Config file " + CONFIG_FILE + " does not exists");
@@ -580,6 +601,7 @@ public class EEGControl extends Application
 		stageProtocol.setOnHidden(ignored -> {
 			System.out.println("Trying to stop");
 			GlobalButtons.uninstall();
+			AudioKeepAlive.stop();
 			if (executer != null) {
 				executer.setStop(true);
 				executer.checkForTimer();
@@ -629,6 +651,10 @@ public class EEGControl extends Application
 	}
 
 	private void showConfirmationAndStart() {
+		// Se abre ya, con el diálogo de confirmación, para que la salida esté despierta
+		// (unos 300 ms con Bluetooth) antes del primer SONAR (EEGFX-49)
+		if (medias.values().stream().anyMatch(mb -> mb.getSoundClip() != null))
+			AudioKeepAlive.start(executer);
 		Alert alert = new Alert(AlertType.CONFIRMATION);
 		alert.setTitle("Confirmation Dialog");
 		alert.setContentText("Pulse [OK] para iniciar la ejecución del protocolo.");
@@ -1111,6 +1137,7 @@ public class EEGControl extends Application
 	@Override
 	public void notifyOfThreadComplete(Thread thread) {
 		GlobalButtons.uninstall(thread);
+		AudioKeepAlive.stop(thread);
 		final int generation = protocolGeneration;
 		Platform.runLater(() -> {
 			// Si mientras tanto se ha cargado otro protocolo, este cierre ya no le
@@ -1172,7 +1199,14 @@ public class EEGControl extends Application
 	 */
 	private void resetMedias() {
 		releaseVideoPlayers();
+		releaseSoundClips();
 		medias = new HashMap<>();
+	}
+
+	/** Cierra las líneas de audio de los sonidos precargados (EEGFX-49). */
+	private void releaseSoundClips() {
+		for (MediaBean mb : medias.values())
+			mb.releaseSoundClip();
 	}
 
 	private void releaseVideoPlayers() {
@@ -1187,7 +1221,9 @@ public class EEGControl extends Application
 	@Override
 	public void stop() {
 		GlobalButtons.uninstall();
+		AudioKeepAlive.stop();
 		releaseVideoPlayers();
+		releaseSoundClips();
 		if (mediaPlayerFactory != null) {
 			mediaPlayerFactory.release();
 			mediaPlayerFactory = null;
@@ -1358,13 +1394,10 @@ public class EEGControl extends Application
 		}
 		switch (mediaTypeEnum) {
 			case SOUND: {
-				Media mediaSound = new Media(file.toURI().toString());
-				MediaBean mediaBean = new MediaBean(mediaSound, null, mediaTypeEnum);
-				medias.put(fileNamePrimary, mediaBean);
+				medias.put(fileNamePrimary, createSoundBean(file, null, mediaTypeEnum));
 				break;
 			}
 			case SOUND_IMAGE: {
-				Media mediaSound = new Media(file.toURI().toString());
 				String fileNameImageAbs =
 						EEGControl.BASE_FILE + EEGControl.MULTIMEDIA_FILE_BASE + fileNameImage;
 				File file1 = new File(fileNameImageAbs);
@@ -1374,8 +1407,8 @@ public class EEGControl extends Application
 					return false;
 				}
 				Image mediaImage = new Image(file1.toURI().toString());
-				MediaBean mediaBean = new MediaBean(mediaSound, mediaImage, mediaTypeEnum);
-				medias.put(fileNamePrimary+"_"+fileNameImage, mediaBean);
+				medias.put(fileNamePrimary + "_" + fileNameImage,
+						createSoundBean(file, mediaImage, mediaTypeEnum));
 				break;
 			}
 			case IMAGE: {
@@ -1404,6 +1437,18 @@ public class EEGControl extends Application
 			}
 		}
 		return true;
+	}
+
+	/**
+	 * Sonido de un SONAR: precargado en un {@link SoundClip} si se puede, para que la marca
+	 * caiga en el inicio real del sonido (EEGFX-49); si no (formato que Java Sound no lee,
+	 * demasiado largo, sin línea de audio), con el MediaPlayer de JavaFX como siempre.
+	 */
+	private MediaBean createSoundBean(File file, Image image, MediaTypeEnum mediaTypeEnum) {
+		SoundClip clip = SoundClip.load(file);
+		if (clip != null)
+			return new MediaBean(clip, image, mediaTypeEnum);
+		return new MediaBean(new Media(file.toURI().toString()), image, mediaTypeEnum);
 	}
 
 	/**

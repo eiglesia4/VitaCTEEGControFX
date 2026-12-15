@@ -63,6 +63,10 @@ class ProtocolThread extends NotifyingThread {
 	volatile EmbeddedMediaPlayer currentVideoPlayer = null;
 	volatile boolean audioEndFlag = true;
 	volatile MediaPlayer currentAudioPlayer = null;
+	/** Sonido precargado en curso (EEGFX-49); excluyente con {@link #currentAudioPlayer}. */
+	volatile SoundClip currentSoundClip = null;
+	/** Espera máxima al inicio de un sonido precargado; en el Mac arranca en ~40 ms. */
+	static final long SOUND_ONSET_TIMEOUT_MILIS = 1000;
 	EEGControl padre;
 
 	@SuppressWarnings("unused")
@@ -386,14 +390,13 @@ class ProtocolThread extends NotifyingThread {
 					if (mediaBean != null) {
 						multimediaFlag = false;
 						// Stop previous audio (if any) so a new SONAR replaces it instead of overlapping
-						MediaPlayer previous = currentAudioPlayer;
-						if (previous != null) {
-							logger.debug("SONAR: stopping previous audio before playing new one");
-							previous.stop();
-							previous.dispose();
-							currentAudioPlayer = null;
-						}
+						stopCurrentAudio("SONAR: stopping previous audio before playing new one");
 						audioEndFlag = false;
+						SoundClip clip = mediaBean.getSoundClip();
+						if (clip != null) {
+							playSoundClip(mediaBean, clip, e.getFile());
+							break;
+						}
 						Platform.runLater(() -> {
 							// ShowImage
 							if (mediaBean.getImage() != null)
@@ -529,12 +532,8 @@ class ProtocolThread extends NotifyingThread {
 				}
 				case PARAR_AUDIO: {
 					loggerProtocol.info(e.getTipo().getCode());
-					MediaPlayer audioPlayer = currentAudioPlayer;
-					if (audioPlayer != null) {
-						logger.debug("PARAR_AUDIO: stopping current audio");
-						audioPlayer.stop();
-						audioPlayer.dispose();
-						currentAudioPlayer = null;
+					if (currentAudioPlayer != null || currentSoundClip != null) {
+						stopCurrentAudio("PARAR_AUDIO: stopping current audio");
 						audioEndFlag = true;
 					} else {
 						logger.debug("PARAR_AUDIO: no audio playing, continuing");
@@ -582,12 +581,8 @@ class ProtocolThread extends NotifyingThread {
 			currentVideoPlayer = null;
 			videoEndFlag = true;
 		}
-		MediaPlayer audio = currentAudioPlayer;
-		if (audio != null) {
-			logger.debug("stopMedia: deteniendo audio en curso");
-			audio.stop();
-			audio.dispose();
-			currentAudioPlayer = null;
+		if (currentAudioPlayer != null || currentSoundClip != null) {
+			stopCurrentAudio("stopMedia: deteniendo audio en curso");
 			audioEndFlag = true;
 		}
 	}
@@ -639,7 +634,66 @@ class ProtocolThread extends NotifyingThread {
 
 	private void waitForAudioEnd() {
 		while (!audioEndFlag && !isStop()) {
+			// El fin de un sonido precargado se detecta aquí: el Clip no avisa por un evento
+			// fiable si se reutiliza (el STOP de la vez anterior podría llegar tarde)
+			SoundClip clip = currentSoundClip;
+			if (clip != null && !clip.isPlaying()) {
+				currentSoundClip = null;
+				audioEndFlag = true;
+			}
 			Thread.onSpinWait();
+		}
+	}
+
+	/** Para el audio en curso, sea un sonido precargado o un MediaPlayer. */
+	private void stopCurrentAudio(String reason) {
+		SoundClip clip = currentSoundClip;
+		if (clip != null) {
+			logger.debug(reason);
+			clip.stop();
+			currentSoundClip = null;
+		}
+		MediaPlayer previous = currentAudioPlayer;
+		if (previous != null) {
+			logger.debug(reason);
+			previous.stop();
+			previous.dispose();
+			currentAudioPlayer = null;
+		}
+	}
+
+	/**
+	 * SONAR con sonido precargado (EEGFX-49). El sonido se lanza desde este hilo, sin pasar
+	 * por el de JavaFX, y no se sigue hasta que empieza a sonar más el retardo de salida
+	 * configurado ({@code audioOffsetMillis}), así que el MARCAR siguiente cae en su inicio.
+	 * <p>
+	 * El arranque NO se suma a {@code accTime}: las esperas siguientes se siguen contando
+	 * desde la orden SONAR, como en la rejilla del protocolo. Así un tono cada 1000 ms sigue
+	 * saliendo cada 1000 ms; lo único que se mueve es la marca, al inicio real del sonido.
+	 */
+	private void playSoundClip(MediaBean mediaBean, SoundClip clip, String file) {
+		Platform.runLater(() -> {
+			if (mediaBean.getImage() != null)
+				EEGControl.addImage(padre.getRootProtocol(), mediaBean.getImage());
+			else
+				EEGControl.addImage(padre.getRootProtocol(), MediaBean.SOUND_DEFAULT_IMAGE,
+						false);
+		});
+		currentSoundClip = clip;
+		long onset = clip.playAndWaitOnset(SOUND_ONSET_TIMEOUT_MILIS, this::isStop);
+		if (onset < 0) {
+			logger.warn("SONAR " + file + ": no se ha detectado el inicio del sonido en "
+					+ SOUND_ONSET_TIMEOUT_MILIS + " ms; se sigue sin esperar más");
+			loggerProtocol.info("SONANDO " + file + " (inicio no detectado)");
+		} else {
+			long offset = EEGControl.audioOffsetMillis;
+			if (offset > 0) {
+				long until = System.currentTimeMillis() + offset;
+				while (System.currentTimeMillis() < until && !isStop())
+					Thread.onSpinWait();
+			}
+			loggerProtocol.info("SONANDO " + file + " a +" + onset + " ms"
+					+ (offset > 0 ? " (+" + offset + " ms de retardo de salida)" : ""));
 		}
 	}
 
