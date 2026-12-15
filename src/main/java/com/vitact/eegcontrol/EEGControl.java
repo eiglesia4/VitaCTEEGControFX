@@ -609,12 +609,15 @@ public class EEGControl extends Application
 						executer.sendMark(7);
 				} else
 					executer.sendMark(8);
-			} else if (GlobalButtons.isActive()) {
-				// Los botones de respuesta ya los marca el hook del sistema (EEGFX-44):
-				// marcarlos aquí también los duplicaría cuando la ventana tiene el foco.
-			} else if (button != null && executer != null)
-				// Botón rojo (1/Z) -> marca 8, verde (2/M) -> marca 9
-				executer.sendMark(GlobalButtons.markFor(button));
+			} else if (button != null)
+				// Botón rojo (1/Z) -> marca 8, verde (2/M) -> marca 9. GlobalButtons decide si
+				// la marca esta pulsación o ya lo hace el hook del sistema (EEGFX-44/50)
+				GlobalButtons.windowPressed(button);
+		});
+		scene.setOnKeyReleased(e -> GlobalButtons.windowReleased(GlobalButtons.buttonName(e.getCode())));
+		stageProtocol.focusedProperty().addListener((obs, was, focused) -> {
+			if (!focused)
+				GlobalButtons.windowFocusLost();
 		});
 
 		stageProtocol.setScene(scene);
@@ -1255,7 +1258,7 @@ public class EEGControl extends Application
 
 	@Override
 	public void stop() {
-		GlobalButtons.uninstall();
+		GlobalButtons.shutdown();
 		AudioKeepAlive.stop();
 		releaseVideoPlayers();
 		releaseSoundClips();
