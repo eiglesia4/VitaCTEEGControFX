@@ -542,8 +542,10 @@ public class EEGControl extends Application
 		// en las zonas que la imagen centrada no cubre.
 		rootProtocol.setStyle("-fx-background-color: black;");
 
+		// La imagen de INICIAR se valida al cargar y se muestra al ejecutarse desde
+		// default/images/; aquí también, o se buscaba en Multimedia (EEGFX-40)
 		if (initalImage != null)
-			addImage(rootProtocol, initalImage, false);
+			addImage(rootProtocol, initalImage, true);
 		else
 			addImage(rootProtocol, "inicio-experimento.png", true);
 
