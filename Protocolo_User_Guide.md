@@ -45,7 +45,7 @@ Los eventos se ejecutan en el orden en el que se escriben en el fichero de proto
 | KGS | Muestra en pantalla la imagen definida tras una transformación de tamaño 48x32. La imagen debe ser en blanco y negro. No se detectan bordes, se muestra entera. | 1.- Imagen a mostrar (obligatorio) |
 | LANZAR | Muestra un vídeo | 1.- Video a mostrar (obligatorio) |
 | MOSTRAR | Muestra una imagen | 1.- Imagen a mostrar (obligatorio) |
-| SONAR | Reproduce un sonido con una imagen de fondo. Si no se especifica imagen se reproduce el fichero soundDefaultImage.png. La reproducción es no bloqueante: el protocolo continúa inmediatamente. Si hay un audio sonando, se detiene antes de reproducir el nuevo. Para esperar a que termine, usar ESPERAR_AUDIO; para detenerlo, usar PARAR_AUDIO. | 1.- Sonido reproducir (obligatorio), 2.- Imagen mostrar (opcional) |
+| SONAR | Reproduce un sonido con una imagen de fondo. Si no se especifica imagen se reproduce el fichero soundDefaultImage.png. La reproducción es no bloqueante: el protocolo continúa en cuanto el sonido empieza a sonar (los WAV/AIFF de hasta 60 s), de modo que un `MARCAR` justo después cae en el inicio real del sonido. Si hay un audio sonando, se detiene antes de reproducir el nuevo. Para esperar a que termine, usar ESPERAR_AUDIO; para detenerlo, usar PARAR_AUDIO. | 1.- Sonido reproducir (obligatorio), 2.- Imagen mostrar (opcional) |
 | MARCAR | Envía una marca al EEG. Se reservan las marcas: 6 => Tecla espacio para estímulo correcto, 7 => Tecla espacio para estímulo incorrecto, 8 => Botón Izqdo / Tecla 1 / Tecla Z, 9 => Botón Dcho / Tecla 2 / Tecla M | 1.- Número de marca (obligatorio 1 a 9) |
 | VIBRAR | Envía un estímulo táctil. Si el parámetro empieza por `g_`, es un comando del estimulador Prisma ELA (ver [Estimulador Prisma ELA](#estimulador-prisma-ela)); si no, el parámetro se envía tal cual al guante de VitaCT. No bloquea: el protocolo continúa inmediatamente. | 1.- `g_<comando>` del Prisma, o parámetros del guante (obligatorio) |
 | TACTIL | Envía un estímulo táctil al guante de Álvaro. El estímulo es una "imagen" que se envía como bytes. | 1.- Imagen a enviar (obligatorio) |
@@ -118,7 +118,20 @@ Los comandos `g_t_j*` son para comprobar el aparato conector a conector; los pro
 
 ## Formatos de audio soportados
 
-La reproducción de audio (comando `SONAR`) utiliza el motor de medios de JavaFX (`javafx.scene.media.MediaPlayer`). Esto determina qué formatos de fichero pueden usarse en los protocolos.
+La reproducción de audio (comando `SONAR`) usa dos motores (EEGFX-49):
+
+- **WAV, AIFF y AU de hasta 60 s**: se cargan en memoria al cargar el protocolo (Java Sound) y se convierten a PCM de 16 bits, así que también suenan los WAV en coma flotante de 32 bits (que el reproductor de JavaFX no reproduce en Windows). `SONAR` no sigue hasta que el sonido empieza a sonar, así que la marca que va detrás coincide con su inicio. Las esperas del protocolo se siguen contando desde la orden `SONAR`: un tono cada 1000 ms sale cada 1000 ms.
+- **El resto** (MP3, audios de más de 60 s, o si no hay salida de audio disponible): el motor de medios de JavaFX (`javafx.scene.media.MediaPlayer`), como en versiones anteriores. Con él la marca sale unos 60 ms antes de que suene el sonido.
+
+Mientras corre un protocolo con sonidos precargados, la aplicación mantiene la salida de audio en marcha emitiendo silencio. Así cada sonido empieza a los pocos milisegundos de la orden, y los auriculares Bluetooth no se duermen entre tonos: si se duermen, se comen los primeros 200-300 ms de cada sonido y un tono de 100 ms no llega a oírse.
+
+**Para EEG, usar siempre altavoces o auriculares con cable.** El Bluetooth añade un retardo de 150-250 ms que la aplicación no puede ver, así que con él la marca sale antes que el sonido.
+
+El protocolo de ejecución (`protocolo-XXXX-XX.log`) registra cada sonido precargado con una línea `SONANDO <fichero> a +N ms`: los milisegundos que tardó en empezar a sonar desde la orden.
+
+Lo que no se puede ver desde la aplicación es el retardo del propio driver y la tarjeta de sonido. Si se mide en un PC (por ejemplo, llevando la salida de audio a un canal auxiliar del EEG y comparándola con la marca), se puede compensar con la clave `audioOffsetMillis` de `default/properties.ini`: los milisegundos que la aplicación espera, tras detectar el inicio, antes de seguir con la marca. Por defecto 0.
+
+Lo que sigue describe los formatos que admite cada motor.
 
 ### Formatos soportados
 
@@ -144,7 +157,7 @@ Si en el protocolo se escribe `SONAR misonido` sin extensión, la aplicación a�
 
 ### Recomendación para potenciales evocados
 
-Para experimentos donde la precisión del instante de inicio del estímulo es crítica (por ejemplo, paradigmas P300 oddball), se recomienda **WAV PCM**: no introduce latencia de decodificación variable y es el formato ya usado en los protocolos existentes. MP3 introduce un pequeño retardo variable de decodificación que puede afectar al sincronismo si se está midiendo en decenas de milisegundos.
+Para experimentos donde la precisión del instante de inicio del estímulo es crítica (por ejemplo, paradigmas P300 oddball), se recomienda **WAV PCM de menos de 60 s**: es el caso en que la marca se alinea con el inicio real del sonido. Además, no introduce latencia de decodificación variable y es el formato ya usado en los protocolos existentes. MP3 introduce un pequeño retardo variable de decodificación que puede afectar al sincronismo si se está midiendo en decenas de milisegundos.
 
 ## Ejemplos de protocolo
 
